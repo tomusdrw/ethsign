@@ -7,7 +7,7 @@ documentation = "https://docs.rs/crate/ethsign-crypto"
 homepage = "https://github.com/tomusdrw/ethsign"
 repository = "https://github.com/tomusdrw/ethsign"
 description = "Pure Rust drop-in replacement for the `parity-crypto` crate"
-license = "GPL-3.0"
+license = "GPL-3.0-only"
 
 [dependencies]
 pbkdf2 = { version = "0.12.1", features = [ "parallel" ], default-features = false }

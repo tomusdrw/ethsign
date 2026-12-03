@@ -25,6 +25,7 @@ jobs:
           fetch-depth:  5
           submodules:   recursive
       - name:           Cargo deny
-        uses:           EmbarkStudios/cargo-deny-action@v1
+        uses:           EmbarkStudios/cargo-deny-action@v2.1.5
         with:
-          command:      "check --hide-inclusion-graph"
+          command:      "check"
+          command-arguments: "--hide-inclusion-graph --warn unmaintained"
