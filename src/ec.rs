@@ -7,31 +7,36 @@ pub(crate) use self::secp256k1::*;
 
 #[cfg(not(feature = "pure-rust"))]
 mod secp256k1 {
+    use std::convert::{TryFrom, TryInto};
+
     /// `secp256k1::Error`
     pub use secp256k1::Error;
 
     pub fn verify_secret(secret: &[u8]) -> Result<(), Error> {
-        secp256k1::SecretKey::from_slice(secret)?;
+        let secret: [u8; 32] = secret.try_into().map_err(|_| Error::InvalidSecretKey)?;
+        secp256k1::SecretKey::from_secret_bytes(secret)?;
         Ok(())
     }
 
     pub fn secret_to_public(secret: &[u8]) -> Result<[u8; 65], Error> {
-        let sec = secp256k1::SecretKey::from_slice(secret)?;
-        let context = secp256k1::Secp256k1::signing_only();
-        let pubkey = secp256k1::PublicKey::from_secret_key(&context, &sec);
+        let secret: [u8; 32] = secret.try_into().map_err(|_| Error::InvalidSecretKey)?;
+        let sec = secp256k1::SecretKey::from_secret_bytes(secret)?;
+        let pubkey = secp256k1::PublicKey::from_secret_key(&sec);
 
         Ok(pubkey.serialize_uncompressed())
     }
 
     /// Sign given 32-byte message hash with the key.
     pub fn sign(secret: &[u8], message: &[u8]) -> Result<(u8, [u8; 64]), Error> {
-        let sec = secp256k1::SecretKey::from_slice(secret)?;
-        let msg = secp256k1::Message::from_slice(message)?;
-        let sig = secp256k1::Secp256k1::signing_only().sign_ecdsa_recoverable(&msg, &sec);
+        let secret: [u8; 32] = secret.try_into().map_err(|_| Error::InvalidSecretKey)?;
+        let message: [u8; 32] = message.try_into().map_err(|_| Error::InvalidMessage)?;
+        let sec = secp256k1::SecretKey::from_secret_bytes(secret)?;
+        let msg = secp256k1::Message::from_digest(message);
+        let sig = secp256k1::ecdsa::RecoverableSignature::sign_ecdsa_recoverable(msg, &sec);
 
         let (rec_id, data) = sig.serialize_compact();
 
-        Ok((rec_id.to_i32() as u8, data))
+        Ok((rec_id.to_u8(), data))
     }
 
     fn to_recoverable_signature(
@@ -39,7 +44,7 @@ mod secp256k1 {
         r: &[u8; 32],
         s: &[u8; 32],
     ) -> Result<secp256k1::ecdsa::RecoverableSignature, Error> {
-        let rec_id = secp256k1::ecdsa::RecoveryId::from_i32(v as i32)?;
+        let rec_id = secp256k1::ecdsa::RecoveryId::try_from(v as i32)?;
 
         let mut data = [0u8; 64];
         data[0..32].copy_from_slice(r);
@@ -51,8 +56,9 @@ mod secp256k1 {
     /// Recover the signer of the message.
     pub fn recover(v: u8, r: &[u8; 32], s: &[u8; 32], message: &[u8]) -> Result<[u8; 65], Error> {
         let sig = to_recoverable_signature(v, r, s)?;
-        let msg = secp256k1::Message::from_slice(message)?;
-        let pubkey = secp256k1::Secp256k1::verification_only().recover_ecdsa(&msg, &sig)?;
+        let message: [u8; 32] = message.try_into().map_err(|_| Error::InvalidMessage)?;
+        let msg = secp256k1::Message::from_digest(message);
+        let pubkey = sig.recover_ecdsa(msg)?;
 
         Ok(pubkey.serialize_uncompressed())
     }
@@ -67,9 +73,10 @@ mod secp256k1 {
     /// Returns `Ok(true)` on success.
     pub fn verify(public: &[u8], v: u8, r: &[u8; 32], s: &[u8; 32], message: &[u8]) -> Result<bool, Error> {
         let sig = to_recoverable_signature(v, r, s)?.to_standard();
-        let msg = secp256k1::Message::from_slice(message)?;
+        let message: [u8; 32] = message.try_into().map_err(|_| Error::InvalidMessage)?;
+        let msg = secp256k1::Message::from_digest(message);
 
-        match secp256k1::Secp256k1::verification_only().verify_ecdsa(&msg, &sig, &to_pubkey(public)?) {
+        match secp256k1::ecdsa::verify(&sig, msg, &to_pubkey(public)?) {
             Ok(_) => Ok(true),
             Err(Error::IncorrectSignature) => Ok(false),
             Err(e) => Err(e),

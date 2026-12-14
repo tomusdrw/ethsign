@@ -1,7 +1,7 @@
 //! AES symmetric encryption
 
 use aes::{
-    cipher::{generic_array::GenericArray, KeyIvInit, StreamCipher},
+    cipher::{KeyIvInit, StreamCipher},
     Aes128,
 };
 use std::fmt;
@@ -39,12 +39,12 @@ pub fn encrypt_128_ctr(k: &[u8], iv: &[u8], plain: &[u8], dest: &mut [u8]) -> Re
         return Err(SymmError::SourceDestinationMismatch);
     }
 
-    let key = GenericArray::from_slice(k);
-    let nonce = GenericArray::from_slice(iv);
-
     dest.copy_from_slice(plain);
 
-    let mut cipher_ctr = ctr::Ctr128BE::<Aes128>::new(&key, &nonce);
+    let mut cipher_ctr = match ctr::Ctr128BE::<Aes128>::new_from_slices(k, iv) {
+        Ok(cipher) => cipher,
+        Err(_) => return Err(SymmError::InvalidKey),
+    };
     cipher_ctr.apply_keystream(dest);
 
     Ok(())
