@@ -6,7 +6,7 @@ use crate::{
     Protected, SecretKey,
 };
 
-use rand::{thread_rng, RngCore};
+use rand::{rng, Rng};
 use serde::{Deserialize, Serialize};
 
 /// A set of bytes.
@@ -114,7 +114,7 @@ pub enum Prf {
 impl Crypto {
     /// Encrypt plain data with password
     pub fn encrypt(plain: &[u8], password: &Protected, iterations: u32) -> Result<Self, Error> {
-        let mut rng = thread_rng();
+        let mut rng = rng();
 
         let mut salt = [0u8; 32];
         let mut iv = [0u8; 16];
